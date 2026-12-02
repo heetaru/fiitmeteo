@@ -94,10 +94,8 @@ public class UdpTransport implements AutoCloseable {
             }
         } catch (IOException exception) {
             if (networkUnavailable(exception)) {
-                if (message.kind == Message.Kind.KEEPALIVE) {
-                    messageLogger.info(Log.SYSTEM, "KEEPALIVE attempt for {}:{} (link unavailable)",
-                            message.sensorType.label, message.sensorId);
-                }
+                messageLogger.info(Log.SYSTEM, "{} attempt for {}:{} seq={} (link unavailable)",
+                        message.kind, message.sensorType.label, message.sensorId, message.seq);
                 return;
             }
             messageLogger.warn(Log.SYSTEM, "Could not send {} for {}:{} to {}: {}",
