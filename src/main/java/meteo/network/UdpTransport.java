@@ -60,8 +60,18 @@ public class UdpTransport implements AutoCloseable {
                 }
                 handler.accept(decoded, (InetSocketAddress) packet.getSocketAddress());
             } catch (IOException exception) {
-                if (!socket.isClosed()) {
-                    logger.warn(Log.SYSTEM, "UDP receive failed", exception);
+                if (socket.isClosed()) {
+                    return;
+                }
+                if (networkUnavailable(exception)) {
+                    try {
+                        Thread.sleep(250);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        return;
+                    }
+                } else {
+                    logger.warn(Log.SYSTEM, "UDP receive failed: {}", exception.getMessage());
                 }
             } catch (RuntimeException exception) {
                 logger.warn(Log.SYSTEM, "Malformed or unsupported message", exception);
@@ -83,8 +93,27 @@ public class UdpTransport implements AutoCloseable {
                 messageLogger.warn(Log.MESSAGE, "Sent to {}: {}", target, text);
             }
         } catch (IOException exception) {
-            messageLogger.warn(Log.SYSTEM, "UDP send failed to {}", target, exception);
+            if (networkUnavailable(exception)) {
+                if (message.kind == Message.Kind.KEEPALIVE) {
+                    messageLogger.info(Log.SYSTEM, "KEEPALIVE attempt for {}:{} (link unavailable)",
+                            message.sensorType.label, message.sensorId);
+                }
+                return;
+            }
+            messageLogger.warn(Log.SYSTEM, "Could not send {} for {}:{} to {}: {}",
+                    message.kind, message.sensorType.label, message.sensorId, target, exception.getMessage());
         }
+    }
+
+    private static boolean networkUnavailable(IOException exception) {
+        if (exception instanceof java.net.NoRouteToHostException) {
+            return true;
+        }
+        String reason = String.valueOf(exception.getMessage()).toLowerCase(java.util.Locale.ROOT);
+        return reason.contains("network is unreachable") || reason.contains("network is down")
+                || reason.contains("no route to host") || reason.contains("host is down")
+                || reason.contains("can't assign requested address")
+                || reason.contains("cannot assign requested address");
     }
 
     private Logger messageLogger(Message message) {
